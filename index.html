@@ -1,0 +1,2821 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Editor de PDF · Leitura, Grifos &amp; Resumo</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf_viewer.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+  <style>
+    :root, [data-theme="dark"] {
+      --bg-app: #0f1218;
+      --bg-toolbar: rgba(22, 27, 36, 0.92);
+      --bg-elevated: #1b212d;
+      --bg-panel: #151922;
+      --bg-card: #1f2634;
+      --bg-hover: #283142;
+      --bg-input: #12161f;
+      --border: #2b3446;
+      --border-strong: #3b475f;
+      --text-main: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --text-muted: #8c99ae;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --success: #10b981;
+      --success-soft: rgba(16, 185, 129, 0.14);
+      --danger: #ef4444;
+      --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
+      --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.42);
+      --shadow-page: 0 14px 36px rgba(0, 0, 0, 0.5);
+      --selection-bg: rgba(250, 204, 21, 0.42);
+    }
+
+    [data-theme="light"] {
+      --bg-app: #eef2f7;
+      --bg-toolbar: rgba(255, 255, 255, 0.94);
+      --bg-elevated: #ffffff;
+      --bg-panel: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-hover: #f1f5f9;
+      --bg-input: #f8fafc;
+      --border: #dce3ec;
+      --border-strong: #c3cedc;
+      --text-main: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: rgba(37, 99, 235, 0.11);
+      --success: #059669;
+      --success-soft: rgba(5, 150, 105, 0.12);
+      --danger: #dc2626;
+      --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 12px 28px rgba(15, 23, 42, 0.14);
+      --shadow-page: 0 12px 30px rgba(15, 23, 42, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+    }
+
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg-app);
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sr-file-input {
+      position: fixed;
+      top: -9999px;
+      left: -9999px;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+    }
+
+    /* Barra superior moderna */
+    .toolbar {
+      min-height: 58px;
+      background: var(--bg-toolbar);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      flex-wrap: wrap;
+      z-index: 20;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--success-soft);
+      color: var(--success);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      user-select: none;
+      letter-spacing: 0.01em;
+    }
+
+    .status-pill.synced {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: rgba(59, 130, 246, 0.35);
+    }
+
+    .doc-title {
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      max-width: 185px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding: 0 4px;
+    }
+
+    button,
+    .btn-label,
+    input[type="number"],
+    input[type="search"],
+    input[type="text"],
+    select {
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      height: 32px;
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+      user-select: none;
+    }
+
+    button,
+    .btn-label {
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    button:hover:not(:disabled),
+    .btn-label:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-strong);
+    }
+
+    button:active:not(:disabled),
+    .btn-label:active {
+      transform: translateY(1px);
+    }
+
+    button:focus-visible,
+    .btn-label:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    button.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--text-main);
+      font-weight: 600;
+    }
+
+    button.primary,
+    .btn-label.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    button.primary:hover:not(:disabled),
+    .btn-label.primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    input[type="number"],
+    input[type="search"],
+    input[type="text"],
+    select {
+      background: var(--bg-input);
+    }
+
+    input[type="number"] {
+      width: 54px;
+      text-align: center;
+      cursor: text;
+      padding: 0 4px;
+      user-select: auto;
+    }
+
+    .swatch-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 4px;
+    }
+
+    .swatch {
+      width: 18px;
+      height: 18px;
+      min-width: 18px;
+      padding: 0;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+    }
+
+    .swatch.selected {
+      border-color: var(--text-main);
+      box-shadow: 0 0 0 2px var(--accent);
+      transform: scale(1.12);
+    }
+
+    input[type="color"] {
+      width: 28px;
+      height: 28px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--bg-card);
+      cursor: pointer;
+      padding: 1px;
+    }
+
+    select {
+      padding: 0 8px;
+    }
+
+    .indicator {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      user-select: none;
+    }
+
+    .divider {
+      width: 1px;
+      height: 20px;
+      background: var(--border);
+      margin: 0 2px;
+    }
+
+    /* Área principal */
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Barra flutuante Ctrl+F */
+    .find-bar {
+      position: absolute;
+      top: 14px;
+      right: 18px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 7px 10px;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      box-shadow: var(--shadow-md);
+      z-index: 25;
+    }
+
+    .find-bar.open {
+      display: flex;
+    }
+
+    .find-bar input[type="text"] {
+      width: 215px;
+      padding: 0 10px;
+      cursor: text;
+      user-select: auto;
+    }
+
+    .find-count {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      min-width: 54px;
+      text-align: center;
+      user-select: none;
+    }
+
+    /* Pop-up do Dicionário */
+    .dict-popover {
+      position: absolute;
+      top: 14px;
+      left: 18px;
+      width: 356px;
+      max-width: calc(100% - 36px);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: var(--shadow-md);
+      z-index: 26;
+    }
+
+    .dict-popover.open {
+      display: flex;
+    }
+
+    .dict-top {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .dict-top input[type="text"] {
+      flex: 1;
+      padding: 0 10px;
+      cursor: text;
+      user-select: auto;
+    }
+
+    .dict-result {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px;
+      font-size: 0.83rem;
+      line-height: 1.52;
+      max-height: 235px;
+      overflow-y: auto;
+      color: var(--text-secondary);
+    }
+
+    .dict-word-title {
+      font-weight: 700;
+      font-size: 0.94rem;
+      color: var(--text-main);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .dict-lang {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 2px 7px;
+      border-radius: 5px;
+      border: 1px solid rgba(59, 130, 246, 0.25);
+    }
+
+    .dict-defs {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    /* Modal Google Drive */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 14, 0.68);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 60;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 470px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      box-shadow: var(--shadow-md);
+    }
+
+    .modal-card h3 {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .modal-card p {
+      font-size: 0.83rem;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+
+    .modal-card code {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .modal-card input[type="text"] {
+      width: 100%;
+      padding: 0 10px;
+      cursor: text;
+      user-select: auto;
+    }
+
+    .modal-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: center;
+    }
+
+    /* Visualizador de páginas */
+    .viewer-container {
+      flex: 1;
+      overflow: auto;
+      padding: 26px 18px 64px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+      position: relative;
+      scroll-behavior: smooth;
+    }
+
+    .viewer-container.drag-over {
+      outline: 2px dashed var(--accent);
+      outline-offset: -12px;
+      background: var(--accent-soft);
+    }
+
+    .empty-state {
+      margin: auto;
+      max-width: 540px;
+      text-align: center;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 38px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .empty-state h2 {
+      font-size: 1.18rem;
+      font-weight: 700;
+    }
+
+    .empty-state p {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    .page-wrapper {
+      position: relative;
+      background: #ffffff;
+      box-shadow: var(--shadow-page);
+      border-radius: 4px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .page-wrapper canvas.pdf-canvas {
+      display: block;
+    }
+
+    .find-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .find-hit {
+      position: absolute;
+      background: rgba(250, 204, 21, 0.42);
+      border-radius: 2px;
+    }
+
+    .find-hit.current {
+      background: rgba(249, 115, 22, 0.65);
+      outline: 2px solid #ea580c;
+    }
+
+    .draw-canvas {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .draw-canvas.drawing-active {
+      z-index: 5;
+      pointer-events: auto;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .draw-canvas.text-note-cursor {
+      cursor: text;
+    }
+
+    .page-wrapper .textLayer {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      opacity: 1;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .page-wrapper .textLayer.interactive {
+      pointer-events: auto;
+      user-select: text;
+      cursor: text;
+    }
+
+    .page-wrapper .textLayer ::selection {
+      background: var(--selection-bg);
+    }
+
+    /* Painel lateral de resumo */
+    .sidebar {
+      width: 368px;
+      max-width: 92vw;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .sidebar.hidden {
+      display: none;
+    }
+
+    .sidebar-header {
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .sidebar-header h3 {
+      font-size: 0.94rem;
+      font-weight: 700;
+    }
+
+    .badge {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 999px;
+    }
+
+    .sidebar-search {
+      padding: 10px 16px 0;
+    }
+
+    .sidebar-search input[type="search"] {
+      width: 100%;
+      padding: 0 10px;
+      cursor: text;
+      user-select: auto;
+    }
+
+    .sidebar-actions {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+    }
+
+    .sidebar-actions button {
+      flex: 1;
+      font-size: 0.79rem;
+      height: 31px;
+    }
+
+    .highlights-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .highlight-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-left-width: 4px;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .highlight-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.77rem;
+      color: var(--text-muted);
+    }
+
+    .highlight-text {
+      width: 100%;
+      background: var(--bg-input);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 9px;
+      font-family: inherit;
+      font-size: 0.83rem;
+      line-height: 1.48;
+      resize: vertical;
+      min-height: 56px;
+      user-select: auto;
+    }
+
+    .highlight-text:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .card-btns {
+      display: flex;
+      gap: 4px;
+    }
+
+    .icon-btn {
+      height: 25px;
+      padding: 0 7px;
+      font-size: 0.74rem;
+      border-radius: 6px;
+    }
+
+    .icon-btn.danger:hover {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(8px);
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      border: 1px solid var(--accent);
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      box-shadow: var(--shadow-md);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 70;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <input type="file" id="fileInput" class="sr-file-input" accept=".pdf,application/pdf" />
+  <input type="file" id="mergeInput" class="sr-file-input" accept=".pdf,application/pdf" />
+
+  <header class="toolbar">
+    <div class="toolbar-group">
+      <label for="fileInput" class="btn-label primary" title="Abrir arquivo PDF">Abrir PDF</label>
+      <button type="button" id="mergePdfBtn" disabled title="Mesclar outro PDF ao final">+ Mesclar</button>
+      <button type="button" id="addBlankPageBtn" disabled title="Inserir página em branco ao final">+ Pág. branco</button>
+      <span id="syncPill" class="status-pill" title="Estado de persistência local e Google Drive">Local</span>
+      <span id="docTitle" class="doc-title">Nenhum PDF aberto</span>
+    </div>
+
+    <div class="toolbar-group">
+      <button type="button" id="prevPageBtn" disabled title="Página anterior (Alt + ←)">◀</button>
+      <input type="number" id="pageInput" class="tabular" min="1" value="1" disabled aria-label="Número da página" />
+      <span id="pageCount" class="indicator tabular">/ 0</span>
+      <button type="button" id="nextPageBtn" disabled title="Próxima página (Alt + →)">▶</button>
+
+      <div class="divider"></div>
+
+      <button type="button" id="zoomOutBtn" disabled title="Diminuir zoom (-)">−</button>
+      <span id="zoomLabel" class="indicator tabular">115%</span>
+      <button type="button" id="zoomInBtn" disabled title="Aumentar zoom (+)">+</button>
+      <button type="button" id="fitWidthBtn" disabled title="Ajustar página à largura da tela">Largura</button>
+      <button type="button" id="rotatePageBtn" disabled title="Girar página atual 90°">↻ 90°</button>
+      <button type="button" id="findBtn" disabled title="Buscar palavra no PDF (Ctrl+F)">Buscar</button>
+      <button type="button" id="dictBtn" title="Consultar significado da palavra selecionada">Dicionário</button>
+    </div>
+
+    <div class="toolbar-group">
+      <button type="button" id="toolSelectBtn" class="active" title="Selecionar texto / navegar">Selecionar</button>
+      <button type="button" id="toolHighlighterBtn" title="Marca-texto">Marca-texto</button>
+      <select id="highlightModeSelect" title="Modo do marca-texto: Texto ou Área" aria-label="Modo do marca-texto">
+        <option value="text" selected>Texto</option>
+        <option value="area">Área</option>
+      </select>
+      <button type="button" id="toolPenBtn" title="Pincel livre">Pincel</button>
+      <button type="button" id="toolNoteBtn" title="Inserir anotação de texto na página">Nota</button>
+      <button type="button" id="toolEraserBtn" title="Apagar marcação clicando nela">Borracha</button>
+      <button type="button" id="undoBtn" disabled title="Desfazer última marcação da página (Ctrl+Z)">Desfazer</button>
+
+      <div class="swatch-group" title="Cores rápidas">
+        <button type="button" class="swatch selected" data-color="#ffd400" style="background:#ffd400;" aria-label="Amarelo"></button>
+        <button type="button" class="swatch" data-color="#4ade80" style="background:#4ade80;" aria-label="Verde"></button>
+        <button type="button" class="swatch" data-color="#f472b6" style="background:#f472b6;" aria-label="Rosa"></button>
+        <button type="button" class="swatch" data-color="#60a5fa" style="background:#60a5fa;" aria-label="Azul"></button>
+        <button type="button" class="swatch" data-color="#f87171" style="background:#f87171;" aria-label="Vermelho"></button>
+      </div>
+      <input type="color" id="colorPicker" value="#ffd400" title="Cor personalizada" aria-label="Cor personalizada" />
+
+      <select id="sizeSelect" title="Espessura do pincel" aria-label="Espessura do pincel">
+        <option value="3">Fino</option>
+        <option value="7" selected>Médio</option>
+        <option value="14">Grosso</option>
+      </select>
+
+      <div class="divider"></div>
+
+      <button type="button" id="driveSyncBtn" title="Sincronizar resumo ou PDF anotado com o Google Drive">Google Drive</button>
+      <button type="button" id="toggleThemeBtn" title="Alternar tema escuro/claro">Tema</button>
+      <button type="button" id="toggleSidebarBtn" class="active" title="Mostrar/ocultar resumo de grifos">Resumo</button>
+      <button type="button" id="savePdfBtn" class="primary" disabled title="Salvar PDF com anotações e resumo embutido">Salvar PDF</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <div id="findBar" class="find-bar" role="search" aria-label="Buscar no PDF">
+      <input type="text" id="findInput" placeholder="Buscar no PDF..." />
+      <span id="findCount" class="find-count tabular">0/0</span>
+      <button type="button" id="findPrevBtn" title="Ocorrência anterior (Shift+Enter)">▲</button>
+      <button type="button" id="findNextBtn" title="Próxima ocorrência (Enter)">▼</button>
+      <button type="button" id="findCloseBtn" title="Fechar busca (Esc)">✕</button>
+    </div>
+
+    <div id="dictPopover" class="dict-popover" role="dialog" aria-label="Dicionário">
+      <div class="dict-top">
+        <input type="text" id="dictInput" placeholder="Palavra selecionada ou digitada..." />
+        <button type="button" id="dictLookupBtn" class="primary">Buscar</button>
+        <button type="button" id="dictCloseBtn" title="Fechar dicionário (Esc)">✕</button>
+      </div>
+      <div id="dictResult" class="dict-result">
+        Selecione uma palavra no PDF e clique em <strong>Dicionário</strong> para ver o significado.
+      </div>
+      <div class="modal-row" style="justify-content:space-between;">
+        <button type="button" id="dictAddSummaryBtn" class="icon-btn" disabled>+ Enviar ao resumo</button>
+        <span class="indicator">PT-BR · Wiktionary · EN</span>
+      </div>
+    </div>
+
+    <section id="viewerContainer" class="viewer-container">
+      <div id="emptyState" class="empty-state">
+        <h2>Editor de PDF · Leitura, Grifos &amp; Resumo</h2>
+        <p>
+          Abra ou arraste um PDF para ler, buscar palavras (<strong>Ctrl+F</strong>), consultar o
+          <strong>Dicionário</strong> na palavra selecionada, usar o <strong>marca-texto</strong>,
+          <strong>pincel</strong>, <strong>notas</strong>, <strong>mesclar/girar páginas</strong>,
+          sincronizar com o <strong>Google Drive</strong> e <strong>retomar da última página</strong>.
+        </p>
+        <div>
+          <label for="fileInput" class="btn-label primary">Selecionar arquivo PDF</label>
+        </div>
+      </div>
+    </section>
+
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <h3>Resumo de Grifos</h3>
+        <span id="highlightsCount" class="badge tabular">0 itens</span>
+      </div>
+      <div class="sidebar-search">
+        <input type="search" id="searchHighlightsInput" placeholder="Buscar nos grifos..." />
+      </div>
+      <div class="sidebar-actions">
+        <button type="button" id="copySummaryBtn" disabled>Copiar resumo</button>
+        <button type="button" id="downloadSummaryBtn" disabled>Baixar .txt</button>
+      </div>
+      <div id="highlightsList" class="highlights-list">
+        <p class="indicator" style="text-align:center; padding:24px 12px;">
+          Use o <strong>Marca-texto</strong> no modo <strong>Texto</strong> (arrastando sobre o texto)
+          ou <strong>Área</strong> (para PDFs digitalizados) para montar seu resumo aqui.
+        </p>
+      </div>
+    </aside>
+  </main>
+
+  <div id="driveModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="driveModalTitle">
+    <div class="modal-card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 id="driveModalTitle">Sincronização com Google Drive</h3>
+        <button type="button" id="driveCloseBtn" class="icon-btn" title="Fechar (Esc)">✕</button>
+      </div>
+      <p>
+        Para enviar ou atualizar arquivos direto no seu Google Drive, informe seu
+        <strong>Client ID OAuth 2.0</strong> do Google Cloud com a URL do seu site em
+        <em>Authorized JavaScript origins</em> e escopo <code>drive.file</code>.
+      </p>
+      <input type="text" id="driveClientIdInput" placeholder="Cole aqui seu Google OAuth Client ID (.apps.googleusercontent.com)" />
+      <div id="driveAuthStatus" class="indicator">Status: não conectado</div>
+      <div class="modal-row" style="justify-content:space-between;">
+        <button type="button" id="driveConnectBtn">Conectar Google</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" id="driveUploadSummaryBtn" disabled>Sincronizar Resumo (.txt)</button>
+          <button type="button" id="driveUploadPdfBtn" class="primary" disabled>Sincronizar PDF</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+
+    const SUMMARY_MARKER_START = "/*EDITOR_SUMMARY_START*/";
+    const SUMMARY_MARKER_END = "/*EDITOR_SUMMARY_END*/";
+    const DRIVE_CLIENT_ID_KEY = "pdf_editor_gdrive_client_id_v1";
+    const THEME_STORAGE_KEY = "pdf_editor_theme_v1";
+    const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+
+    const state = {
+      pdfDoc: null,
+      pdfArrayBuffer: null,
+      docKey: null,
+      docName: "",
+      totalPages: 0,
+      currentPage: 1,
+      scale: 1.15,
+      tool: "select",
+      highlightMode: "text",
+      color: "#ffd400",
+      size: 7,
+      searchQuery: "",
+      strokesByPage: {},
+      rotationsByPage: {},
+      highlights: [],
+      pageElements: {},
+      isRestoringScroll: false,
+      isBusy: false,
+      findQuery: "",
+      findMatches: [],
+      findIndex: -1,
+      lastSelectedWord: "",
+      lastDictEntry: null,
+      driveAccessToken: null,
+      driveFileIds: {}
+    };
+
+    const els = {
+      fileInput: document.getElementById("fileInput"),
+      mergeInput: document.getElementById("mergeInput"),
+      mergePdfBtn: document.getElementById("mergePdfBtn"),
+      addBlankPageBtn: document.getElementById("addBlankPageBtn"),
+      syncPill: document.getElementById("syncPill"),
+      docTitle: document.getElementById("docTitle"),
+      prevPageBtn: document.getElementById("prevPageBtn"),
+      nextPageBtn: document.getElementById("nextPageBtn"),
+      pageInput: document.getElementById("pageInput"),
+      pageCount: document.getElementById("pageCount"),
+      zoomInBtn: document.getElementById("zoomInBtn"),
+      zoomOutBtn: document.getElementById("zoomOutBtn"),
+      zoomLabel: document.getElementById("zoomLabel"),
+      fitWidthBtn: document.getElementById("fitWidthBtn"),
+      rotatePageBtn: document.getElementById("rotatePageBtn"),
+      findBtn: document.getElementById("findBtn"),
+      findBar: document.getElementById("findBar"),
+      findInput: document.getElementById("findInput"),
+      findCount: document.getElementById("findCount"),
+      findPrevBtn: document.getElementById("findPrevBtn"),
+      findNextBtn: document.getElementById("findNextBtn"),
+      findCloseBtn: document.getElementById("findCloseBtn"),
+      dictBtn: document.getElementById("dictBtn"),
+      dictPopover: document.getElementById("dictPopover"),
+      dictInput: document.getElementById("dictInput"),
+      dictLookupBtn: document.getElementById("dictLookupBtn"),
+      dictCloseBtn: document.getElementById("dictCloseBtn"),
+      dictResult: document.getElementById("dictResult"),
+      dictAddSummaryBtn: document.getElementById("dictAddSummaryBtn"),
+      driveSyncBtn: document.getElementById("driveSyncBtn"),
+      driveModal: document.getElementById("driveModal"),
+      driveCloseBtn: document.getElementById("driveCloseBtn"),
+      driveClientIdInput: document.getElementById("driveClientIdInput"),
+      driveAuthStatus: document.getElementById("driveAuthStatus"),
+      driveConnectBtn: document.getElementById("driveConnectBtn"),
+      driveUploadSummaryBtn: document.getElementById("driveUploadSummaryBtn"),
+      driveUploadPdfBtn: document.getElementById("driveUploadPdfBtn"),
+      toolSelectBtn: document.getElementById("toolSelectBtn"),
+      toolHighlighterBtn: document.getElementById("toolHighlighterBtn"),
+      highlightModeSelect: document.getElementById("highlightModeSelect"),
+      toolPenBtn: document.getElementById("toolPenBtn"),
+      toolNoteBtn: document.getElementById("toolNoteBtn"),
+      toolEraserBtn: document.getElementById("toolEraserBtn"),
+      undoBtn: document.getElementById("undoBtn"),
+      swatches: Array.from(document.querySelectorAll(".swatch")),
+      colorPicker: document.getElementById("colorPicker"),
+      sizeSelect: document.getElementById("sizeSelect"),
+      toggleThemeBtn: document.getElementById("toggleThemeBtn"),
+      toggleSidebarBtn: document.getElementById("toggleSidebarBtn"),
+      sidebar: document.getElementById("sidebar"),
+      savePdfBtn: document.getElementById("savePdfBtn"),
+      viewerContainer: document.getElementById("viewerContainer"),
+      searchHighlightsInput: document.getElementById("searchHighlightsInput"),
+      highlightsList: document.getElementById("highlightsList"),
+      highlightsCount: document.getElementById("highlightsCount"),
+      copySummaryBtn: document.getElementById("copySummaryBtn"),
+      downloadSummaryBtn: document.getElementById("downloadSummaryBtn"),
+      toast: document.getElementById("toast")
+    };
+
+    let toastTimer = null;
+    function showToast(msg) {
+      els.toast.textContent = msg;
+      els.toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function hexToRgb(hex) {
+      const clean = (hex || "#ffd400").replace("#", "");
+      const num = parseInt(clean, 16);
+      if (Number.isNaN(num)) return { r: 255, g: 212, b: 0 };
+      return {
+        r: (num >> 16) & 255,
+        g: (num >> 8) & 255,
+        b: num & 255
+      };
+    }
+
+    function colorWithAlpha(hex, alpha) {
+      const { r, g, b } = hexToRgb(hex);
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    function setActiveColor(hex) {
+      state.color = hex;
+      els.colorPicker.value = hex;
+      document.documentElement.style.setProperty("--selection-bg", colorWithAlpha(hex, 0.42));
+      els.swatches.forEach((btn) => {
+        btn.classList.toggle("selected", btn.dataset.color.toLowerCase() === hex.toLowerCase());
+      });
+    }
+
+    function applySavedTheme() {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === "light" || saved === "dark") {
+        document.documentElement.setAttribute("data-theme", saved);
+      }
+    }
+
+    async function computeDocKey(fileName, arrayBuffer) {
+      const bytes = new Uint8Array(arrayBuffer);
+      const sampleLen = Math.min(bytes.length, 4096);
+      let checksum = 0;
+      for (let i = 0; i < sampleLen; i++) {
+        checksum = (checksum + bytes[i] * (i + 1)) % 1000000007;
+      }
+      return `pdf_editor_final_v1:${fileName}:${bytes.length}:${checksum}`;
+    }
+
+    function persistState() {
+      if (!state.docKey) return;
+      const payload = {
+        lastPage: state.currentPage,
+        scale: state.scale,
+        strokesByPage: state.strokesByPage,
+        rotationsByPage: state.rotationsByPage,
+        highlights: state.highlights,
+        driveFileIds: state.driveFileIds,
+        updatedAt: Date.now()
+      };
+      try {
+        localStorage.setItem(state.docKey, JSON.stringify(payload));
+      } catch (err) {
+        console.warn("Falha ao salvar estado local:", err);
+      }
+    }
+
+    function loadSavedState(docKey) {
+      try {
+        const raw = localStorage.getItem(docKey);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function extractEmbeddedSummary(arrayBuffer) {
+      try {
+        const raw = new Uint8Array(arrayBuffer);
+        const text = new TextDecoder("latin1").decode(raw);
+        const startIdx = text.lastIndexOf(SUMMARY_MARKER_START);
+        const endIdx = text.lastIndexOf(SUMMARY_MARKER_END);
+        if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+          const jsonStr = text.slice(startIdx + SUMMARY_MARKER_START.length, endIdx);
+          return JSON.parse(jsonStr);
+        }
+      } catch (err) {
+        console.warn("Falha ao ler resumo embutido:", err);
+      }
+      return null;
+    }
+
+    function applyToolModes() {
+      const textCanSelect =
+        state.tool === "select" ||
+        (state.tool === "highlighter" && state.highlightMode === "text");
+
+      const canvasCaptures =
+        state.tool === "pen" ||
+        state.tool === "note" ||
+        state.tool === "eraser" ||
+        (state.tool === "highlighter" && state.highlightMode === "area");
+
+      Object.values(state.pageElements).forEach(({ textLayer, drawCanvas }) => {
+        textLayer.classList.toggle("interactive", textCanSelect);
+        drawCanvas.classList.toggle("drawing-active", canvasCaptures);
+        drawCanvas.classList.toggle("text-note-cursor", state.tool === "note");
+      });
+    }
+
+    function setTool(newTool) {
+      state.tool = newTool;
+      els.toolSelectBtn.classList.toggle("active", newTool === "select");
+      els.toolHighlighterBtn.classList.toggle("active", newTool === "highlighter");
+      els.toolPenBtn.classList.toggle("active", newTool === "pen");
+      els.toolNoteBtn.classList.toggle("active", newTool === "note");
+      els.toolEraserBtn.classList.toggle("active", newTool === "eraser");
+      applyToolModes();
+    }
+
+    function enableControls(enabled) {
+      const active = Boolean(enabled) && !state.isBusy;
+      els.prevPageBtn.disabled = !active;
+      els.nextPageBtn.disabled = !active;
+      els.pageInput.disabled = !active;
+      els.zoomInBtn.disabled = !active;
+      els.zoomOutBtn.disabled = !active;
+      els.fitWidthBtn.disabled = !active;
+      els.rotatePageBtn.disabled = !active;
+      els.findBtn.disabled = !active;
+      els.mergePdfBtn.disabled = !active;
+      els.addBlankPageBtn.disabled = !active;
+      els.undoBtn.disabled = !active;
+      els.savePdfBtn.disabled = !active;
+      updateDriveButtons();
+    }
+
+    // Dicionário inteligente (PT-BR, Wiktionary PT e EN)
+    function sanitizeWord(raw) {
+      return (raw || "")
+        .trim()
+        .replace(/^[^\p{L}]+|[^\p{L}-]+$/gu, "")
+        .split(/\s+/)[0] || "";
+    }
+
+    function stripAccents(str) {
+      return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    }
+
+    function buildWordCandidates(word) {
+      const base = word.toLowerCase();
+      const noAccent = stripAccents(base);
+      const rawSet = new Set([base, noAccent]);
+
+      for (const w of [base, noAccent]) {
+        if (w.length > 3 && w.endsWith("s")) rawSet.add(w.slice(0, -1));
+        if (w.length > 4 && w.endsWith("es")) rawSet.add(w.slice(0, -2));
+        if (w.length > 4 && w.endsWith("ns")) rawSet.add(`${w.slice(0, -2)}m`);
+        if (w.length > 5 && w.endsWith("oes")) rawSet.add(`${w.slice(0, -3)}ao`);
+        if (w.length > 6 && w.endsWith("mente")) rawSet.add(w.slice(0, -5));
+        if (w.length > 6 && (w.endsWith("cao") || w.endsWith("ção"))) rawSet.add(w.slice(0, -3));
+        if (w.length > 6 && (w.endsWith("dade") || w.endsWith("ismo") || w.endsWith("ista"))) {
+          rawSet.add(w.slice(0, -4));
+        }
+        if (w.length > 5 && (w.endsWith("ado") || w.endsWith("ida"))) {
+          rawSet.add(`${w.slice(0, -3)}ar`);
+          rawSet.add(`${w.slice(0, -3)}ir`);
+        }
+      }
+
+      return Array.from(rawSet).filter(Boolean);
+    }
+
+    function stripHtmlTags(html) {
+      const tmp = document.createElement("div");
+      tmp.innerHTML = html || "";
+      return (tmp.textContent || tmp.innerText || "").replace(/\s+/g, " ").trim();
+    }
+
+    async function fetchDicionarioAberto(candidate) {
+      try {
+        const res = await fetch(
+          `https://api.dicionario-aberto.net/word/${encodeURIComponent(candidate)}`
+        );
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (!Array.isArray(data) || !data.length || !data[0].xml) return null;
+
+        const parser = new DOMParser();
+        const xmlDoc = parser.parseFromString(data[0].xml, "text/xml");
+        const defs = Array.from(xmlDoc.querySelectorAll("def"))
+          .map((d) => d.textContent.replace(/\s+/g, " ").trim())
+          .filter(Boolean)
+          .slice(0, 4);
+
+        if (!defs.length) return null;
+        return { lang: "PT-BR", matched: candidate, defs };
+      } catch {
+        return null;
+      }
+    }
+
+    async function fetchPtWiktionary(candidate) {
+      try {
+        const res = await fetch(
+          `https://pt.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(candidate)}`
+        );
+        if (!res.ok) return null;
+        const data = await res.json();
+        const groups = data?.pt || data?.mul || Object.values(data || {})[0] || [];
+        const defs = [];
+
+        for (const grp of groups) {
+          const pos = grp.partOfSpeech ? `[${grp.partOfSpeech}] ` : "";
+          for (const item of grp.definitions || []) {
+            const clean = stripHtmlTags(item.definition);
+            if (clean) defs.push(`${pos}${clean}`);
+            if (defs.length >= 4) break;
+          }
+          if (defs.length >= 4) break;
+        }
+
+        if (!defs.length) return null;
+        return { lang: "PT · Wiktionary", matched: candidate, defs };
+      } catch {
+        return null;
+      }
+    }
+
+    async function fetchEnDictionary(candidate) {
+      try {
+        const res = await fetch(
+          `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(candidate)}`
+        );
+        if (!res.ok) return null;
+        const data = await res.json();
+        const meanings = data?.[0]?.meanings || [];
+        const defs = [];
+
+        for (const m of meanings) {
+          const part = m.partOfSpeech ? `[${m.partOfSpeech}] ` : "";
+          for (const d of (m.definitions || []).slice(0, 2)) {
+            if (d.definition) defs.push(`${part}${d.definition}`);
+            if (defs.length >= 4) break;
+          }
+          if (defs.length >= 4) break;
+        }
+
+        if (!defs.length) return null;
+        return { lang: "EN", matched: candidate, defs };
+      } catch {
+        return null;
+      }
+    }
+
+    function getSelectedCleanWord() {
+      const sel = window.getSelection()?.toString() || "";
+      const cleaned = sanitizeWord(sel);
+      if (cleaned) {
+        state.lastSelectedWord = cleaned;
+        return cleaned;
+      }
+      return state.lastSelectedWord || "";
+    }
+
+    function openDictionary(prefillWord = "") {
+      els.dictPopover.classList.add("open");
+      els.dictBtn.classList.add("active");
+      const word =
+        sanitizeWord(prefillWord) ||
+        getSelectedCleanWord() ||
+        sanitizeWord(els.dictInput.value);
+      if (word) {
+        els.dictInput.value = word;
+        lookupWordDefinition(word);
+      } else {
+        els.dictInput.focus();
+      }
+    }
+
+    function closeDictionary() {
+      els.dictPopover.classList.remove("open");
+      els.dictBtn.classList.remove("active");
+    }
+
+    async function lookupWordDefinition(rawWord) {
+      const word = sanitizeWord(rawWord);
+      if (!word) {
+        els.dictResult.textContent = "Digite ou selecione uma palavra para consultar.";
+        return;
+      }
+
+      els.dictInput.value = word;
+      els.dictResult.innerHTML = `<span class="indicator">Consultando "${escapeHtml(word)}"...</span>`;
+      els.dictAddSummaryBtn.disabled = true;
+      state.lastDictEntry = null;
+
+      const candidates = buildWordCandidates(word);
+
+      for (const cand of candidates) {
+        const ptAberto = await fetchDicionarioAberto(cand);
+        if (ptAberto) {
+          state.lastDictEntry = { word, ...ptAberto };
+          renderDictionaryResult(state.lastDictEntry);
+          els.dictAddSummaryBtn.disabled = false;
+          return;
+        }
+      }
+
+      for (const cand of candidates) {
+        const ptWiki = await fetchPtWiktionary(cand);
+        if (ptWiki) {
+          state.lastDictEntry = { word, ...ptWiki };
+          renderDictionaryResult(state.lastDictEntry);
+          els.dictAddSummaryBtn.disabled = false;
+          return;
+        }
+      }
+
+      for (const cand of candidates) {
+        const enDef = await fetchEnDictionary(cand);
+        if (enDef) {
+          state.lastDictEntry = { word, ...enDef };
+          renderDictionaryResult(state.lastDictEntry);
+          els.dictAddSummaryBtn.disabled = false;
+          return;
+        }
+      }
+
+      els.dictResult.innerHTML = `Nenhuma definição encontrada para "<strong>${escapeHtml(word)}</strong>". Tente a forma no singular ou no infinitivo.`;
+    }
+
+    function renderDictionaryResult(entry) {
+      const viaNote =
+        entry.matched && entry.matched.toLowerCase() !== entry.word.toLowerCase()
+          ? ` <span class="indicator">(via "${escapeHtml(entry.matched)}")</span>`
+          : "";
+      const itemsHtml = entry.defs.map((d) => `<li>${escapeHtml(d)}</li>`).join("");
+      els.dictResult.innerHTML = `
+        <div class="dict-word-title">
+          <span>${escapeHtml(entry.word)}${viaNote}</span>
+          <span class="dict-lang">${escapeHtml(entry.lang)}</span>
+        </div>
+        <ol class="dict-defs">${itemsHtml}</ol>
+      `;
+    }
+
+    // Google Drive
+    function updateDrivePillAndStatus() {
+      const hasToken = Boolean(state.driveAccessToken);
+      if (hasToken) {
+        els.syncPill.textContent = "Drive conectado";
+        els.syncPill.classList.add("synced");
+        els.driveAuthStatus.textContent = "Status: conectado ao Google Drive";
+      } else {
+        els.syncPill.textContent = "Local";
+        els.syncPill.classList.remove("synced");
+        els.driveAuthStatus.textContent = "Status: não conectado";
+      }
+      updateDriveButtons();
+    }
+
+    function updateDriveButtons() {
+      const ready = Boolean(state.driveAccessToken && state.pdfDoc) && !state.isBusy;
+      els.driveUploadSummaryBtn.disabled = !ready || state.highlights.length === 0;
+      els.driveUploadPdfBtn.disabled = !ready;
+    }
+
+    function connectGoogleDrive() {
+      const clientId = els.driveClientIdInput.value.trim();
+      if (!clientId) {
+        showToast("Informe o Client ID OAuth do Google Cloud.");
+        return;
+      }
+      if (!window.google?.accounts?.oauth2) {
+        showToast("Serviço de login do Google não carregou ainda.");
+        return;
+      }
+
+      localStorage.setItem(DRIVE_CLIENT_ID_KEY, clientId);
+      const tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: DRIVE_SCOPE,
+        callback: (resp) => {
+          if (resp.error) {
+            showToast("Falha na autorização do Google Drive.");
+            return;
+          }
+          state.driveAccessToken = resp.access_token;
+          updateDrivePillAndStatus();
+          showToast("Google Drive conectado!");
+        }
+      });
+      tokenClient.requestAccessToken({ prompt: "" });
+    }
+
+    async function upsertDriveFile(fileName, mimeType, contentPart, cacheKey) {
+      if (!state.driveAccessToken) {
+        showToast("Conecte o Google Drive primeiro.");
+        return;
+      }
+
+      const existingId = state.driveFileIds[cacheKey];
+      const metadata = { name: fileName, mimeType };
+      const boundary = "-------314159265358979323846";
+      const delimiter = `\r\n--${boundary}\r\n`;
+      const closeDelimiter = `\r\n--${boundary}--`;
+
+      let bodyParts;
+      if (contentPart instanceof Blob) {
+        const metaPart =
+          `${delimiter}Content-Type: application/json\r\n\r\n${JSON.stringify(metadata)}` +
+          `${delimiter}Content-Type: ${mimeType}\r\n\r\n`;
+        bodyParts = new Blob([metaPart, contentPart, closeDelimiter]);
+      } else {
+        bodyParts =
+          `${delimiter}Content-Type: application/json\r\n\r\n${JSON.stringify(metadata)}` +
+          `${delimiter}Content-Type: ${mimeType}; charset=UTF-8\r\n\r\n${contentPart}${closeDelimiter}`;
+      }
+
+      const url = existingId
+        ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingId)}?uploadType=multipart`
+        : "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart";
+      const method = existingId ? "PATCH" : "POST";
+
+      const res = await fetch(url, {
+        method,
+        headers: {
+          Authorization: `Bearer ${state.driveAccessToken}`,
+          "Content-Type": `multipart/related; boundary="${boundary}"`
+        },
+        body: bodyParts
+      });
+
+      if (res.status === 401) {
+        state.driveAccessToken = null;
+        updateDrivePillAndStatus();
+        throw new Error("Sessão expirada. Conecte novamente.");
+      }
+
+      if (!res.ok) {
+        throw new Error(`Erro Drive API (${res.status})`);
+      }
+
+      const data = await res.json();
+      if (data.id) {
+        state.driveFileIds[cacheKey] = data.id;
+        persistState();
+      }
+      return data;
+    }
+
+    // Busca estilo Ctrl+F
+    function openFindBar() {
+      if (!state.pdfDoc) return;
+      els.findBar.classList.add("open");
+      els.findBtn.classList.add("active");
+      els.findInput.focus();
+      els.findInput.select();
+    }
+
+    function closeFindBar() {
+      els.findBar.classList.remove("open");
+      els.findBtn.classList.remove("active");
+      state.findQuery = "";
+      state.findMatches = [];
+      state.findIndex = -1;
+      els.findCount.textContent = "0/0";
+      clearFindHighlights();
+    }
+
+    function clearFindHighlights() {
+      Object.values(state.pageElements).forEach(({ findLayer }) => {
+        if (findLayer) findLayer.innerHTML = "";
+      });
+    }
+
+    function renderFindHighlights() {
+      clearFindHighlights();
+      if (!state.findMatches.length) return;
+
+      state.findMatches.forEach((m, idx) => {
+        const entry = state.pageElements[m.page];
+        if (!entry || !entry.findLayer) return;
+
+        const div = document.createElement("div");
+        div.className = "find-hit" + (idx === state.findIndex ? " current" : "");
+        div.style.left = `${m.rect.left}px`;
+        div.style.top = `${m.rect.top}px`;
+        div.style.width = `${m.rect.width}px`;
+        div.style.height = `${m.rect.height}px`;
+        entry.findLayer.appendChild(div);
+      });
+    }
+
+    async function runPdfSearch(query, jumpToIndex = 0) {
+      const trimmed = (query || "").trim();
+      state.findQuery = trimmed;
+      state.findMatches = [];
+      state.findIndex = -1;
+
+      if (!state.pdfDoc || !trimmed) {
+        els.findCount.textContent = "0/0";
+        clearFindHighlights();
+        return;
+      }
+
+      const needle = stripAccents(trimmed.toLowerCase());
+      const matches = [];
+
+      for (let pageNum = 1; pageNum <= state.totalPages; pageNum++) {
+        const entry = state.pageElements[pageNum];
+        if (!entry) continue;
+
+        const textContent = await entry.page.getTextContent();
+        const viewport = entry.viewport;
+
+        for (const item of textContent.items) {
+          if (!item.str) continue;
+          const hay = stripAccents(item.str.toLowerCase());
+          let pos = hay.indexOf(needle);
+          while (pos !== -1) {
+            const tx = pdfjsLib.Util.transform(viewport.transform, item.transform);
+            const fontHeight = Math.hypot(tx[2], tx[3]) || 12;
+            const totalW = (item.width || 0) * viewport.scale;
+            const len = Math.max(1, item.str.length);
+            const startRatio = pos / len;
+            const matchRatio = needle.length / len;
+
+            const left = tx[4] + totalW * startRatio;
+            const width = Math.max(6, totalW * matchRatio);
+            const top = tx[5] - fontHeight;
+            const height = Math.max(10, fontHeight * 1.15);
+
+            matches.push({
+              page: pageNum,
+              rect: { left, top, width, height }
+            });
+
+            pos = hay.indexOf(needle, pos + Math.max(1, needle.length));
+          }
+        }
+      }
+
+      state.findMatches = matches;
+      if (!matches.length) {
+        els.findCount.textContent = "0/0";
+        clearFindHighlights();
+        showToast(`"${trimmed}" não encontrado no PDF.`);
+        return;
+      }
+
+      await goToFindMatch(jumpToIndex);
+    }
+
+    async function goToFindMatch(idx) {
+      if (!state.findMatches.length) return;
+      const len = state.findMatches.length;
+      state.findIndex = ((idx % len) + len) % len;
+      els.findCount.textContent = `${state.findIndex + 1}/${len}`;
+
+      const target = state.findMatches[state.findIndex];
+      await renderPageContent(target.page);
+      renderFindHighlights();
+
+      const entry = state.pageElements[target.page];
+      if (entry) {
+        const container = els.viewerContainer;
+        const wrapperTop = entry.wrapper.offsetTop;
+        const desiredScrollTop = wrapperTop + target.rect.top - container.clientHeight * 0.35;
+        container.scrollTo({
+          top: Math.max(0, desiredScrollTop),
+          behavior: "smooth"
+        });
+      }
+    }
+
+    async function loadPdfBuffer(buffer, fileName, restoreSaved = true) {
+      if (!window.pdfjsLib) {
+        showToast("Erro: biblioteca PDF.js não carregou.");
+        return;
+      }
+
+      const cleanBuffer = buffer.slice(0);
+      state.pdfArrayBuffer = cleanBuffer;
+      state.docName = fileName;
+      state.docKey = await computeDocKey(fileName, cleanBuffer);
+
+      const embedded = restoreSaved ? extractEmbeddedSummary(cleanBuffer) : null;
+      const saved = restoreSaved ? loadSavedState(state.docKey) : null;
+
+      state.strokesByPage = saved?.strokesByPage || embedded?.strokesByPage || {};
+      state.rotationsByPage = saved?.rotationsByPage || embedded?.rotationsByPage || {};
+      state.highlights = embedded?.highlights || saved?.highlights || [];
+      state.scale = saved?.scale || embedded?.scale || 1.15;
+      state.driveFileIds = saved?.driveFileIds || {};
+
+      const loadingTask = pdfjsLib.getDocument({ data: cleanBuffer.slice(0) });
+      state.pdfDoc = await loadingTask.promise;
+      state.totalPages = state.pdfDoc.numPages;
+
+      const preferredPage = saved?.lastPage || embedded?.lastPage || 1;
+      const targetPage = Math.min(Math.max(1, preferredPage), state.totalPages);
+      state.currentPage = targetPage;
+
+      els.docTitle.textContent = state.docName;
+      els.docTitle.title = state.docName;
+      els.pageCount.textContent = `/ ${state.totalPages}`;
+      els.pageInput.max = state.totalPages;
+      els.pageInput.value = targetPage;
+      els.zoomLabel.textContent = `${Math.round(state.scale * 100)}%`;
+
+      enableControls(true);
+      state.isRestoringScroll = true;
+      await buildAllPageWrappers();
+      renderHighlightsSidebar();
+      setTool(state.tool);
+
+      scrollToPage(targetPage, "auto", false);
+      setTimeout(() => {
+        state.isRestoringScroll = false;
+        updateVisiblePages();
+      }, 120);
+
+      if (embedded?.highlights?.length) {
+        showToast(`Resumo restaurado do PDF (${embedded.highlights.length} grifos)`);
+      } else if (saved?.lastPage && saved.lastPage > 1) {
+        showToast(`Retomando da página ${saved.lastPage}`);
+      }
+    }
+
+    async function openPdfFile(file) {
+      if (!file || state.isBusy) return;
+      const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+      if (!isPdf) {
+        showToast("Selecione um arquivo PDF válido.");
+        return;
+      }
+      state.isBusy = true;
+      enableControls(false);
+      try {
+        showToast("Abrindo PDF...");
+        const buf = await file.arrayBuffer();
+        await loadPdfBuffer(buf, file.name, true);
+        showToast(`${file.name} (${state.totalPages} pág.)`);
+      } catch (err) {
+        console.error(err);
+        showToast("Não foi possível abrir este PDF.");
+      } finally {
+        state.isBusy = false;
+        enableControls(Boolean(state.pdfDoc));
+      }
+    }
+
+    async function buildAllPageWrappers() {
+      els.viewerContainer.innerHTML = "";
+      state.pageElements = {};
+
+      for (let pageNum = 1; pageNum <= state.totalPages; pageNum++) {
+        const page = await state.pdfDoc.getPage(pageNum);
+        const extraRot = state.rotationsByPage[pageNum] || 0;
+        const viewport = page.getViewport({
+          scale: state.scale,
+          rotation: (page.rotate + extraRot) % 360
+        });
+        const w = Math.floor(viewport.width);
+        const h = Math.floor(viewport.height);
+
+        const wrapper = document.createElement("div");
+        wrapper.className = "page-wrapper";
+        wrapper.dataset.page = pageNum;
+        wrapper.style.width = `${w}px`;
+        wrapper.style.height = `${h}px`;
+
+        const pdfCanvas = document.createElement("canvas");
+        pdfCanvas.className = "pdf-canvas";
+        pdfCanvas.width = w;
+        pdfCanvas.height = h;
+
+        const findLayer = document.createElement("div");
+        findLayer.className = "find-layer";
+        findLayer.style.width = `${w}px`;
+        findLayer.style.height = `${h}px`;
+
+        const drawCanvas = document.createElement("canvas");
+        drawCanvas.className = "draw-canvas";
+        drawCanvas.width = w;
+        drawCanvas.height = h;
+
+        const textLayer = document.createElement("div");
+        textLayer.className = "textLayer";
+        textLayer.style.width = `${w}px`;
+        textLayer.style.height = `${h}px`;
+        textLayer.style.setProperty("--scale-factor", viewport.scale);
+
+        wrapper.appendChild(pdfCanvas);
+        wrapper.appendChild(findLayer);
+        wrapper.appendChild(drawCanvas);
+        wrapper.appendChild(textLayer);
+        els.viewerContainer.appendChild(wrapper);
+
+        state.pageElements[pageNum] = {
+          page,
+          viewport,
+          wrapper,
+          pdfCanvas,
+          findLayer,
+          textLayer,
+          drawCanvas,
+          rendered: false
+        };
+
+        attachDrawingEvents(drawCanvas, pageNum);
+        attachTextHighlightEvent(textLayer, pageNum);
+      }
+
+      updateVisiblePages();
+      if (state.findQuery) {
+        await runPdfSearch(state.findQuery, Math.max(0, state.findIndex));
+      }
+    }
+
+    async function renderPageContent(pageNum) {
+      const entry = state.pageElements[pageNum];
+      if (!entry || entry.rendered) return;
+      entry.rendered = true;
+
+      const ctx = entry.pdfCanvas.getContext("2d");
+      await entry.page.render({ canvasContext: ctx, viewport: entry.viewport }).promise;
+
+      const textContent = await entry.page.getTextContent();
+      entry.textLayer.innerHTML = "";
+      entry.textLayer.style.setProperty("--scale-factor", entry.viewport.scale);
+
+      await pdfjsLib.renderTextLayer({
+        textContentSource: textContent,
+        container: entry.textLayer,
+        viewport: entry.viewport,
+        textDivs: []
+      }).promise;
+
+      redrawPageStrokes(pageNum);
+      if (state.findMatches.length) {
+        renderFindHighlights();
+      }
+      applyToolModes();
+    }
+
+    function attachTextHighlightEvent(textLayer, pageNum) {
+      textLayer.addEventListener("pointerup", () => {
+        if (state.tool !== "highlighter" || state.highlightMode !== "text") return;
+
+        setTimeout(() => {
+          const selection = window.getSelection();
+          if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
+
+          const range = selection.getRangeAt(0);
+          const selectedText = selection.toString().replace(/\s+/g, " ").trim();
+          if (!selectedText) return;
+
+          const layerRect = textLayer.getBoundingClientRect();
+          if (layerRect.width <= 0 || layerRect.height <= 0) return;
+
+          const commonAnc = range.commonAncestorContainer;
+          const containerEl = commonAnc.nodeType === 1 ? commonAnc : commonAnc.parentElement;
+          if (!containerEl || !textLayer.contains(containerEl)) return;
+
+          const normRects = [];
+          for (const r of Array.from(range.getClientRects())) {
+            if (r.width < 1.5 || r.height < 1.5) continue;
+            const x = Math.max(0, (r.left - layerRect.left) / layerRect.width);
+            const y = Math.max(0, (r.top - layerRect.top) / layerRect.height);
+            const w = Math.min(1 - x, r.width / layerRect.width);
+            const h = Math.min(1 - y, r.height / layerRect.height);
+            if (w > 0.002 && h > 0.002) {
+              normRects.push({ x, y, w, h });
+            }
+          }
+
+          if (!normRects.length) return;
+
+          const strokeId = `stroke_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+          if (!state.strokesByPage[pageNum]) state.strokesByPage[pageNum] = [];
+          state.strokesByPage[pageNum].push({
+            id: strokeId,
+            type: "highlighter",
+            color: state.color,
+            size: state.size,
+            points: [],
+            rects: normRects
+          });
+
+          addHighlightItem({
+            id: `hl_${strokeId}`,
+            page: pageNum,
+            text: selectedText,
+            color: state.color,
+            strokeId
+          });
+
+          selection.removeAllRanges();
+          redrawPageStrokes(pageNum);
+          renderHighlightsSidebar();
+          persistState();
+          showToast(`Grifo salvo no resumo (pág. ${pageNum})`);
+        }, 10);
+      });
+    }
+
+    function updateVisiblePages() {
+      if (!state.pdfDoc) return;
+      const containerRect = els.viewerContainer.getBoundingClientRect();
+      let mostVisiblePage = state.currentPage;
+      let maxOverlap = 0;
+
+      for (let pageNum = 1; pageNum <= state.totalPages; pageNum++) {
+        const entry = state.pageElements[pageNum];
+        if (!entry) continue;
+        const rect = entry.wrapper.getBoundingClientRect();
+
+        const isNearViewport =
+          rect.bottom >= containerRect.top - 900 &&
+          rect.top <= containerRect.bottom + 900;
+
+        if (isNearViewport && !entry.rendered) {
+          renderPageContent(pageNum);
+        }
+
+        const overlapTop = Math.max(rect.top, containerRect.top);
+        const overlapBottom = Math.min(rect.bottom, containerRect.bottom);
+        const overlap = Math.max(0, overlapBottom - overlapTop);
+
+        if (overlap > maxOverlap) {
+          maxOverlap = overlap;
+          mostVisiblePage = pageNum;
+        }
+      }
+
+      if (!state.isRestoringScroll && mostVisiblePage !== state.currentPage) {
+        state.currentPage = mostVisiblePage;
+        els.pageInput.value = mostVisiblePage;
+        persistState();
+      }
+    }
+
+    function scrollToPage(pageNum, behavior = "smooth", shouldPersist = true) {
+      if (!state.pdfDoc) return;
+      const clamped = Math.min(Math.max(1, pageNum), state.totalPages);
+      const entry = state.pageElements[clamped];
+      if (!entry) return;
+
+      state.currentPage = clamped;
+      els.pageInput.value = clamped;
+      entry.wrapper.scrollIntoView({ behavior, block: "start" });
+      renderPageContent(clamped);
+      if (shouldPersist) persistState();
+    }
+
+    function redrawPageStrokes(pageNum) {
+      const entry = state.pageElements[pageNum];
+      if (!entry) return;
+      const canvas = entry.drawCanvas;
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const strokes = state.strokesByPage[pageNum] || [];
+      for (const stroke of strokes) {
+        drawSingleStroke(ctx, stroke, canvas.width, canvas.height);
+      }
+    }
+
+    function drawSingleStroke(ctx, stroke, width, height) {
+      ctx.save();
+      if (stroke.type === "highlighter") {
+        ctx.fillStyle = colorWithAlpha(stroke.color, 0.36);
+        if (Array.isArray(stroke.rects) && stroke.rects.length > 0) {
+          for (const r of stroke.rects) {
+            ctx.fillRect(r.x * width, r.y * height, r.w * width, r.h * height);
+          }
+        } else if (stroke.rect) {
+          ctx.fillRect(
+            stroke.rect.x * width,
+            stroke.rect.y * height,
+            stroke.rect.w * width,
+            stroke.rect.h * height
+          );
+        }
+      } else if (stroke.type === "note" && stroke.rect) {
+        const x = stroke.rect.x * width;
+        const y = stroke.rect.y * height;
+        ctx.fillStyle = colorWithAlpha(stroke.color, 0.92);
+        ctx.strokeStyle = "#111827";
+        ctx.lineWidth = 1;
+        ctx.font = "600 13px Inter, sans-serif";
+        const pad = 6;
+        const metrics = ctx.measureText(stroke.text || "Nota");
+        const boxW = Math.min(width - x - 6, metrics.width + pad * 2);
+        const boxH = 22;
+        ctx.fillRect(x, y, boxW, boxH);
+        ctx.strokeRect(x, y, boxW, boxH);
+        ctx.fillStyle = "#111827";
+        ctx.fillText(stroke.text || "Nota", x + pad, y + 15);
+      } else {
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = stroke.color;
+        ctx.lineWidth = stroke.size;
+        if (stroke.points?.length > 1) {
+          ctx.beginPath();
+          stroke.points.forEach((pt, idx) => {
+            const px = pt.x * width;
+            const py = pt.y * height;
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    async function extractTextInNormRect(pageNum, normRect) {
+      const entry = state.pageElements[pageNum];
+      if (!entry) return "";
+      const textContent = await entry.page.getTextContent();
+      const viewport = entry.page.getViewport({ scale: 1 });
+
+      const rx = normRect.x * viewport.width;
+      const ry = normRect.y * viewport.height;
+      const rw = normRect.w * viewport.width;
+      const rh = normRect.h * viewport.height;
+
+      const matched = [];
+      for (const item of textContent.items) {
+        if (!item.str || !item.str.trim()) continue;
+        const tx = item.transform[4];
+        const ty = viewport.height - item.transform[5];
+        const iw = item.width || 0;
+        const ih = item.height || 10;
+
+        if (tx + iw >= rx && tx <= rx + rw && ty + ih >= ry && ty - ih <= ry + rh) {
+          matched.push(item.str);
+        }
+      }
+      return matched.join(" ").replace(/\s+/g, " ").trim();
+    }
+
+    function attachDrawingEvents(canvas, pageNum) {
+      let isDown = false;
+      let startNorm = null;
+      let currentStroke = null;
+
+      function getNormCoords(e) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
+          y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height))
+        };
+      }
+
+      canvas.addEventListener("pointerdown", (e) => {
+        const isAreaHighlighter =
+          state.tool === "highlighter" && state.highlightMode === "area";
+        if (
+          state.tool !== "pen" &&
+          state.tool !== "note" &&
+          state.tool !== "eraser" &&
+          !isAreaHighlighter
+        ) {
+          return;
+        }
+
+        const pt = getNormCoords(e);
+
+        if (state.tool === "eraser") {
+          eraseAtPoint(pageNum, pt);
+          return;
+        }
+
+        if (state.tool === "note") {
+          const noteText = prompt("Digite a anotação para inserir na página:");
+          if (noteText && noteText.trim()) {
+            const id = `stroke_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+            if (!state.strokesByPage[pageNum]) state.strokesByPage[pageNum] = [];
+            state.strokesByPage[pageNum].push({
+              id,
+              type: "note",
+              color: state.color,
+              size: state.size,
+              rect: { x: pt.x, y: pt.y, w: 0.2, h: 0.03 },
+              text: noteText.trim()
+            });
+            redrawPageStrokes(pageNum);
+            persistState();
+            showToast("Nota adicionada à página");
+          }
+          return;
+        }
+
+        isDown = true;
+        startNorm = pt;
+        canvas.setPointerCapture(e.pointerId);
+
+        const id = `stroke_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        currentStroke = isAreaHighlighter
+          ? {
+              id,
+              type: "highlighter",
+              color: state.color,
+              size: state.size,
+              points: [pt],
+              rect: { x: pt.x, y: pt.y, w: 0, h: 0 }
+            }
+          : {
+              id,
+              type: "pen",
+              color: state.color,
+              size: state.size,
+              points: [pt]
+            };
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (!isDown || !currentStroke) return;
+        const pt = getNormCoords(e);
+
+        if (currentStroke.type === "highlighter") {
+          currentStroke.rect = {
+            x: Math.min(startNorm.x, pt.x),
+            y: Math.min(startNorm.y, pt.y),
+            w: Math.abs(pt.x - startNorm.x),
+            h: Math.abs(pt.y - startNorm.y)
+          };
+        } else {
+          currentStroke.points.push(pt);
+        }
+
+        redrawPageStrokes(pageNum);
+        const ctx = canvas.getContext("2d");
+        drawSingleStroke(ctx, currentStroke, canvas.width, canvas.height);
+      });
+
+      const finishStroke = async (e) => {
+        if (!isDown || !currentStroke) return;
+        isDown = false;
+        if (e && canvas.hasPointerCapture(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId);
+        }
+
+        if (!state.strokesByPage[pageNum]) state.strokesByPage[pageNum] = [];
+
+        if (currentStroke.type === "highlighter") {
+          const r = currentStroke.rect;
+          if (r.w > 0.008 && r.h > 0.004) {
+            state.strokesByPage[pageNum].push(currentStroke);
+            const extracted = await extractTextInNormRect(pageNum, r);
+            addHighlightItem({
+              id: `hl_${currentStroke.id}`,
+              page: pageNum,
+              text:
+                extracted ||
+                `[Área grifada na página ${pageNum} — digite sua anotação aqui]`,
+              color: currentStroke.color,
+              strokeId: currentStroke.id
+            });
+            persistState();
+            renderHighlightsSidebar();
+            showToast(`Área grifada adicionada à página ${pageNum}`);
+          }
+        } else if (currentStroke.points.length > 1) {
+          state.strokesByPage[pageNum].push(currentStroke);
+          persistState();
+        }
+
+        currentStroke = null;
+        redrawPageStrokes(pageNum);
+      };
+
+      canvas.addEventListener("pointerup", finishStroke);
+      canvas.addEventListener("pointercancel", finishStroke);
+    }
+
+    function eraseAtPoint(pageNum, pt) {
+      const strokes = state.strokesByPage[pageNum] || [];
+      const tol = 0.025;
+      const kept = [];
+      const removedIds = [];
+
+      for (const s of strokes) {
+        let hit = false;
+        if (Array.isArray(s.rects) && s.rects.length > 0) {
+          hit = s.rects.some(
+            (r) =>
+              pt.x >= r.x - tol &&
+              pt.x <= r.x + r.w + tol &&
+              pt.y >= r.y - tol &&
+              pt.y <= r.y + r.h + tol
+          );
+        } else if (s.rect) {
+          hit =
+            pt.x >= s.rect.x - tol &&
+            pt.x <= s.rect.x + s.rect.w + tol &&
+            pt.y >= s.rect.y - tol &&
+            pt.y <= s.rect.y + s.rect.h + tol;
+        } else if (s.points) {
+          hit = s.points.some((p) => Math.hypot(p.x - pt.x, p.y - pt.y) <= tol);
+        }
+
+        if (hit) removedIds.push(s.id);
+        else kept.push(s);
+      }
+
+      if (removedIds.length > 0) {
+        state.strokesByPage[pageNum] = kept;
+        state.highlights = state.highlights.filter((h) => !removedIds.includes(h.strokeId));
+        redrawPageStrokes(pageNum);
+        renderHighlightsSidebar();
+        persistState();
+        showToast("Marcação removida");
+      }
+    }
+
+    function undoLastOnCurrentPage() {
+      if (!state.pdfDoc) return;
+      const p = state.currentPage;
+      const list = state.strokesByPage[p] || [];
+      if (!list.length) {
+        showToast("Nada para desfazer nesta página.");
+        return;
+      }
+      const popped = list.pop();
+      state.highlights = state.highlights.filter((h) => h.strokeId !== popped.id);
+      redrawPageStrokes(p);
+      renderHighlightsSidebar();
+      persistState();
+      showToast("Última marcação desfeita");
+    }
+
+    function addHighlightItem(item) {
+      state.highlights.push(item);
+      state.highlights.sort((a, b) => a.page - b.page);
+      updateDriveButtons();
+    }
+
+    function renderHighlightsSidebar() {
+      const totalCount = state.highlights.length;
+      const query = state.searchQuery.trim().toLowerCase();
+      const visibleItems = query
+        ? state.highlights.filter(
+            (h) =>
+              h.text.toLowerCase().includes(query) ||
+              `página ${h.page}`.includes(query)
+          )
+        : state.highlights;
+
+      els.highlightsCount.textContent = query
+        ? `${visibleItems.length}/${totalCount}`
+        : `${totalCount} ${totalCount === 1 ? "item" : "itens"}`;
+      els.copySummaryBtn.disabled = totalCount === 0;
+      els.downloadSummaryBtn.disabled = totalCount === 0;
+      updateDriveButtons();
+
+      if (totalCount === 0) {
+        els.highlightsList.innerHTML = `
+          <p class="indicator" style="text-align:center; padding:24px 12px;">
+            Use o <strong>Marca-texto</strong> no modo <strong>Texto</strong> (arrastando sobre o texto)
+            ou <strong>Área</strong> (para PDFs digitalizados) para montar seu resumo aqui.
+          </p>`;
+        return;
+      }
+
+      if (visibleItems.length === 0) {
+        els.highlightsList.innerHTML = `
+          <p class="indicator" style="text-align:center; padding:24px 12px;">
+            Nenhum grifo encontrado para "<strong>${escapeHtml(query)}</strong>".
+          </p>`;
+        return;
+      }
+
+      els.highlightsList.innerHTML = "";
+      visibleItems.forEach((item) => {
+        const realIdx = state.highlights.findIndex((h) => h.id === item.id);
+        const card = document.createElement("div");
+        card.className = "highlight-card";
+        card.style.borderLeftColor = item.color || "#ffd400";
+
+        const meta = document.createElement("div");
+        meta.className = "highlight-meta";
+        meta.innerHTML = `<span><strong>Página ${item.page}</strong></span>`;
+
+        const btns = document.createElement("div");
+        btns.className = "card-btns";
+
+        const upBtn = document.createElement("button");
+        upBtn.type = "button";
+        upBtn.className = "icon-btn";
+        upBtn.textContent = "↑";
+        upBtn.title = "Mover para cima";
+        upBtn.disabled = realIdx <= 0;
+        upBtn.addEventListener("click", () => {
+          if (realIdx <= 0) return;
+          const [moved] = state.highlights.splice(realIdx, 1);
+          state.highlights.splice(realIdx - 1, 0, moved);
+          renderHighlightsSidebar();
+          persistState();
+        });
+
+        const downBtn = document.createElement("button");
+        downBtn.type = "button";
+        downBtn.className = "icon-btn";
+        downBtn.textContent = "↓";
+        downBtn.title = "Mover para baixo";
+        downBtn.disabled = realIdx >= state.highlights.length - 1;
+        downBtn.addEventListener("click", () => {
+          if (realIdx >= state.highlights.length - 1) return;
+          const [moved] = state.highlights.splice(realIdx, 1);
+          state.highlights.splice(realIdx + 1, 0, moved);
+          renderHighlightsSidebar();
+          persistState();
+        });
+
+        const goBtn = document.createElement("button");
+        goBtn.type = "button";
+        goBtn.className = "icon-btn";
+        goBtn.textContent = "Ir";
+        goBtn.title = `Ir para a página ${item.page}`;
+        goBtn.addEventListener("click", () => scrollToPage(item.page));
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "icon-btn danger";
+        delBtn.textContent = "✕";
+        delBtn.title = "Remover grifo";
+        delBtn.addEventListener("click", () => {
+          state.highlights = state.highlights.filter((h) => h.id !== item.id);
+          if (item.strokeId && state.strokesByPage[item.page]) {
+            state.strokesByPage[item.page] = state.strokesByPage[item.page].filter(
+              (s) => s.id !== item.strokeId
+            );
+            redrawPageStrokes(item.page);
+          }
+          renderHighlightsSidebar();
+          persistState();
+        });
+
+        btns.appendChild(upBtn);
+        btns.appendChild(downBtn);
+        btns.appendChild(goBtn);
+        btns.appendChild(delBtn);
+        meta.appendChild(btns);
+
+        const textarea = document.createElement("textarea");
+        textarea.className = "highlight-text";
+        textarea.value = item.text;
+        textarea.addEventListener("input", () => {
+          item.text = textarea.value;
+          persistState();
+        });
+
+        card.appendChild(meta);
+        card.appendChild(textarea);
+        els.highlightsList.appendChild(card);
+      });
+    }
+
+    function buildSummaryText() {
+      const header = `RESUMO DE GRIFOS — ${state.docName || "Documento PDF"}\n${"=".repeat(50)}\n\n`;
+      const body = state.highlights
+        .map((h, idx) => `${idx + 1}. [Página ${h.page}]\n${h.text}\n`)
+        .join("\n");
+      return header + body;
+    }
+
+    async function appendBlankPage() {
+      if (!state.pdfArrayBuffer || !window.PDFLib || state.isBusy) return;
+      state.isBusy = true;
+      enableControls(false);
+      try {
+        showToast("Adicionando página em branco...");
+        const { PDFDocument } = PDFLib;
+        const pdfDoc = await PDFDocument.load(state.pdfArrayBuffer.slice(0), {
+          ignoreEncryption: true
+        });
+        const lastPage = pdfDoc.getPages()[pdfDoc.getPageCount() - 1];
+        const size = lastPage ? lastPage.getSize() : [595.28, 841.89];
+        pdfDoc.addPage([size.width || size[0], size.height || size[1]]);
+
+        const newBytes = await pdfDoc.save();
+        const savedHighlights = [...state.highlights];
+        const savedStrokes = { ...state.strokesByPage };
+        const savedRotations = { ...state.rotationsByPage };
+        const targetPage = pdfDoc.getPageCount();
+
+        state.isBusy = false;
+        await loadPdfBuffer(newBytes.buffer, state.docName, false);
+        state.highlights = savedHighlights;
+        state.strokesByPage = savedStrokes;
+        state.rotationsByPage = savedRotations;
+        renderHighlightsSidebar();
+        persistState();
+        scrollToPage(targetPage, "smooth", true);
+        showToast(`Página ${targetPage} adicionada`);
+      } catch (err) {
+        console.error(err);
+        showToast("Erro ao adicionar página.");
+      } finally {
+        state.isBusy = false;
+        enableControls(Boolean(state.pdfDoc));
+      }
+    }
+
+    async function mergePdfFile(file) {
+      if (!file || !state.pdfArrayBuffer || !window.PDFLib || state.isBusy) return;
+      state.isBusy = true;
+      enableControls(false);
+      try {
+        showToast("Mesclando PDF...");
+        const { PDFDocument } = PDFLib;
+        const baseDoc = await PDFDocument.load(state.pdfArrayBuffer.slice(0), {
+          ignoreEncryption: true
+        });
+        const extraBuf = await file.arrayBuffer();
+        const extraDoc = await PDFDocument.load(extraBuf, { ignoreEncryption: true });
+        const copied = await baseDoc.copyPages(extraDoc, extraDoc.getPageIndices());
+        copied.forEach((p) => baseDoc.addPage(p));
+
+        const mergedBytes = await baseDoc.save();
+        const savedHighlights = [...state.highlights];
+        const savedStrokes = { ...state.strokesByPage };
+        const savedRotations = { ...state.rotationsByPage };
+
+        state.isBusy = false;
+        await loadPdfBuffer(mergedBytes.buffer, state.docName, false);
+        state.highlights = savedHighlights;
+        state.strokesByPage = savedStrokes;
+        state.rotationsByPage = savedRotations;
+        renderHighlightsSidebar();
+        persistState();
+        showToast(`PDF mesclado (${state.totalPages} páginas)`);
+      } catch (err) {
+        console.error(err);
+        showToast("Erro ao mesclar o PDF.");
+      } finally {
+        state.isBusy = false;
+        enableControls(Boolean(state.pdfDoc));
+      }
+    }
+
+    async function buildAnnotatedPdfBlob() {
+      const { PDFDocument, rgb, StandardFonts, degrees } = PDFLib;
+      const pdfDoc = await PDFDocument.load(state.pdfArrayBuffer.slice(0), {
+        ignoreEncryption: true
+      });
+      const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+      const pages = pdfDoc.getPages();
+
+      for (let i = 0; i < pages.length; i++) {
+        const pageNum = i + 1;
+        const pdfPage = pages[i];
+
+        const extraRot = state.rotationsByPage[pageNum] || 0;
+        if (extraRot) {
+          const currentAngle = pdfPage.getRotation().angle || 0;
+          pdfPage.setRotation(degrees((currentAngle + extraRot) % 360));
+        }
+
+        const strokes = state.strokesByPage[pageNum] || [];
+        if (!strokes.length) continue;
+
+        const { width, height } = pdfPage.getSize();
+
+        for (const stroke of strokes) {
+          const { r, g, b } = hexToRgb(stroke.color || "#ffd400");
+          const colorObj = rgb(r / 255, g / 255, b / 255);
+
+          if (stroke.type === "highlighter") {
+            const rectList =
+              Array.isArray(stroke.rects) && stroke.rects.length
+                ? stroke.rects
+                : stroke.rect
+                ? [stroke.rect]
+                : [];
+
+            for (const rect of rectList) {
+              pdfPage.drawRectangle({
+                x: rect.x * width,
+                y: height - (rect.y + rect.h) * height,
+                width: rect.w * width,
+                height: rect.h * height,
+                color: colorObj,
+                opacity: 0.35
+              });
+            }
+          } else if (stroke.type === "note" && stroke.rect) {
+            const x = stroke.rect.x * width;
+            const yTop = height - stroke.rect.y * height;
+            const safeText = (stroke.text || "Nota").replace(/[^\x20-\x7E\u00C0-\u00FF]/g, "?");
+            pdfPage.drawText(safeText, {
+              x,
+              y: yTop - 12,
+              size: 11,
+              font,
+              color: rgb(0.08, 0.1, 0.15)
+            });
+          } else if (stroke.points?.length > 1) {
+            for (let p = 1; p < stroke.points.length; p++) {
+              const a = stroke.points[p - 1];
+              const bPt = stroke.points[p];
+              pdfPage.drawLine({
+                start: { x: a.x * width, y: height - a.y * height },
+                end: { x: bPt.x * width, y: height - bPt.y * height },
+                thickness: Math.max(1, stroke.size * 0.65),
+                color: colorObj,
+                opacity: 0.95
+              });
+            }
+          }
+        }
+      }
+
+      const summaryPayload = {
+        lastPage: state.currentPage,
+        scale: state.scale,
+        highlights: state.highlights,
+        strokesByPage: state.strokesByPage,
+        rotationsByPage: state.rotationsByPage
+      };
+      const encodedSummary = `${SUMMARY_MARKER_START}${JSON.stringify(summaryPayload)}${SUMMARY_MARKER_END}`;
+      pdfDoc.attach(
+        new TextEncoder().encode(encodedSummary),
+        "editor-summary.json",
+        {
+          mimeType: "application/json",
+          description: "Resumo lateral e estado do editor de PDF",
+          creationDate: new Date(),
+          modificationDate: new Date()
+        }
+      );
+
+      const outBytes = await pdfDoc.save({ useObjectStreams: false });
+      return new Blob([outBytes], { type: "application/pdf" });
+    }
+
+    async function exportAnnotatedPdf() {
+      if (!state.pdfArrayBuffer || !window.PDFLib || state.isBusy) return;
+      state.isBusy = true;
+      enableControls(false);
+      try {
+        showToast("Gerando PDF com marcações e resumo...");
+        const blob = await buildAnnotatedPdfBlob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        const baseName = (state.docName || "documento").replace(/\.pdf$/i, "");
+        link.href = url;
+        link.download = `${baseName}-anotado.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast("PDF salvo com resumo embutido!");
+      } catch (err) {
+        console.error(err);
+        showToast("Erro ao exportar o PDF.");
+      } finally {
+        state.isBusy = false;
+        enableControls(Boolean(state.pdfDoc));
+      }
+    }
+
+    // Seleção de palavra
+    document.addEventListener("selectionchange", () => {
+      const sel = window.getSelection()?.toString() || "";
+      const cleaned = sanitizeWord(sel);
+      if (cleaned) state.lastSelectedWord = cleaned;
+    });
+
+    // Eventos de arquivo e navegação
+    els.fileInput.addEventListener("change", (e) => {
+      if (e.target.files?.[0]) openPdfFile(e.target.files[0]);
+      e.target.value = "";
+    });
+
+    els.mergePdfBtn.addEventListener("click", () => els.mergeInput.click());
+    els.mergeInput.addEventListener("change", (e) => {
+      if (e.target.files?.[0]) mergePdfFile(e.target.files[0]);
+      e.target.value = "";
+    });
+
+    els.addBlankPageBtn.addEventListener("click", appendBlankPage);
+
+    els.viewerContainer.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      els.viewerContainer.classList.add("drag-over");
+    });
+    els.viewerContainer.addEventListener("dragleave", () => {
+      els.viewerContainer.classList.remove("drag-over");
+    });
+    els.viewerContainer.addEventListener("drop", (e) => {
+      e.preventDefault();
+      els.viewerContainer.classList.remove("drag-over");
+      const file = e.dataTransfer?.files?.[0];
+      if (file) openPdfFile(file);
+    });
+
+    els.prevPageBtn.addEventListener("click", () => scrollToPage(state.currentPage - 1));
+    els.nextPageBtn.addEventListener("click", () => scrollToPage(state.currentPage + 1));
+    els.pageInput.addEventListener("change", () => {
+      const val = parseInt(els.pageInput.value, 10);
+      if (!Number.isNaN(val)) scrollToPage(val);
+      else els.pageInput.value = state.currentPage;
+    });
+
+    async function applyScale(newScale) {
+      if (!state.pdfDoc || state.isBusy) return;
+      const keepPage = state.currentPage;
+      state.scale = Math.min(2.5, Math.max(0.5, +newScale.toFixed(2)));
+      els.zoomLabel.textContent = `${Math.round(state.scale * 100)}%`;
+
+      state.isRestoringScroll = true;
+      await buildAllPageWrappers();
+      setTool(state.tool);
+      scrollToPage(keepPage, "auto", false);
+      setTimeout(() => {
+        state.isRestoringScroll = false;
+        updateVisiblePages();
+        persistState();
+      }, 100);
+    }
+
+    els.zoomInBtn.addEventListener("click", () => applyScale(state.scale + 0.15));
+    els.zoomOutBtn.addEventListener("click", () => applyScale(state.scale - 0.15));
+
+    els.fitWidthBtn.addEventListener("click", async () => {
+      const entry = state.pageElements[state.currentPage];
+      if (!entry) return;
+      const baseViewport = entry.page.getViewport({
+        scale: 1,
+        rotation: (entry.page.rotate + (state.rotationsByPage[state.currentPage] || 0)) % 360
+      });
+      const availableWidth = els.viewerContainer.clientWidth - 48;
+      if (availableWidth > 120 && baseViewport.width > 0) {
+        await applyScale(availableWidth / baseViewport.width);
+      }
+    });
+
+    els.rotatePageBtn.addEventListener("click", async () => {
+      if (!state.pdfDoc || state.isBusy) return;
+      const p = state.currentPage;
+      state.rotationsByPage[p] = ((state.rotationsByPage[p] || 0) + 90) % 360;
+      state.isRestoringScroll = true;
+      await buildAllPageWrappers();
+      setTool(state.tool);
+      scrollToPage(p, "auto", false);
+      setTimeout(() => {
+        state.isRestoringScroll = false;
+        updateVisiblePages();
+        persistState();
+      }, 100);
+      showToast(`Página ${p} girada 90°`);
+    });
+
+    // Dicionário
+    els.dictBtn.addEventListener("pointerdown", () => {
+      const cleaned = sanitizeWord(window.getSelection()?.toString() || "");
+      if (cleaned) state.lastSelectedWord = cleaned;
+    });
+
+    els.dictBtn.addEventListener("click", () => {
+      if (els.dictPopover.classList.contains("open")) {
+        const selected = getSelectedCleanWord();
+        if (selected && selected.toLowerCase() !== els.dictInput.value.trim().toLowerCase()) {
+          els.dictInput.value = selected;
+          lookupWordDefinition(selected);
+        } else {
+          closeDictionary();
+        }
+      } else {
+        openDictionary();
+      }
+    });
+
+    els.dictCloseBtn.addEventListener("click", closeDictionary);
+    els.dictLookupBtn.addEventListener("click", () => lookupWordDefinition(els.dictInput.value));
+    els.dictInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        lookupWordDefinition(els.dictInput.value);
+      } else if (e.key === "Escape") {
+        closeDictionary();
+      }
+    });
+
+    els.dictAddSummaryBtn.addEventListener("click", () => {
+      if (!state.lastDictEntry || !state.pdfDoc) return;
+      const pageNum = state.currentPage || 1;
+      const formatted = `Dicionário (${state.lastDictEntry.word}): ${state.lastDictEntry.defs.join(" / ")}`;
+      addHighlightItem({
+        id: `hl_dict_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        page: pageNum,
+        text: formatted,
+        color: state.color,
+        strokeId: null
+      });
+      renderHighlightsSidebar();
+      persistState();
+      showToast(`Definição de "${state.lastDictEntry.word}" adicionada ao resumo`);
+    });
+
+    // Google Drive
+    els.driveClientIdInput.value = localStorage.getItem(DRIVE_CLIENT_ID_KEY) || "";
+    els.driveSyncBtn.addEventListener("click", () => {
+      els.driveModal.classList.add("open");
+      updateDrivePillAndStatus();
+    });
+    els.driveCloseBtn.addEventListener("click", () => els.driveModal.classList.remove("open"));
+    els.driveModal.addEventListener("click", (e) => {
+      if (e.target === els.driveModal) els.driveModal.classList.remove("open");
+    });
+    els.driveConnectBtn.addEventListener("click", connectGoogleDrive);
+
+    els.driveUploadSummaryBtn.addEventListener("click", async () => {
+      if (state.isBusy) return;
+      state.isBusy = true;
+      updateDriveButtons();
+      try {
+        showToast("Enviando resumo para o Google Drive...");
+        const baseName = (state.docName || "resumo").replace(/\.pdf$/i, "");
+        await upsertDriveFile(
+          `${baseName}-resumo-grifos.txt`,
+          "text/plain",
+          buildSummaryText(),
+          `${state.docKey}:summary_txt`
+        );
+        showToast("Resumo sincronizado no Google Drive!");
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || "Erro ao sincronizar resumo no Drive.");
+      } finally {
+        state.isBusy = false;
+        updateDriveButtons();
+      }
+    });
+
+    els.driveUploadPdfBtn.addEventListener("click", async () => {
+      if (state.isBusy) return;
+      state.isBusy = true;
+      updateDriveButtons();
+      try {
+        showToast("Enviando PDF anotado para o Google Drive...");
+        const blob = await buildAnnotatedPdfBlob();
+        const baseName = (state.docName || "documento").replace(/\.pdf$/i, "");
+        await upsertDriveFile(
+          `${baseName}-anotado.pdf`,
+          "application/pdf",
+          blob,
+          `${state.docKey}:annotated_pdf`
+        );
+        showToast("PDF sincronizado no Google Drive!");
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || "Erro ao sincronizar PDF no Drive.");
+      } finally {
+        state.isBusy = false;
+        updateDriveButtons();
+      }
+    });
+
+    // Busca Ctrl+F
+    els.findBtn.addEventListener("click", () => {
+      if (els.findBar.classList.contains("open")) closeFindBar();
+      else openFindBar();
+    });
+
+    els.findCloseBtn.addEventListener("click", closeFindBar);
+
+    let findDebounce = null;
+    els.findInput.addEventListener("input", (e) => {
+      clearTimeout(findDebounce);
+      const val = e.target.value;
+      findDebounce = setTimeout(() => runPdfSearch(val, 0), 140);
+    });
+
+    els.findInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (!state.findMatches.length && state.findInput.value.trim()) {
+          runPdfSearch(state.findInput.value, 0);
+        } else if (e.shiftKey) {
+          goToFindMatch(state.findIndex - 1);
+        } else {
+          goToFindMatch(state.findIndex + 1);
+        }
+      } else if (e.key === "Escape") {
+        closeFindBar();
+      }
+    });
+
+    els.findNextBtn.addEventListener("click", () => goToFindMatch(state.findIndex + 1));
+    els.findPrevBtn.addEventListener("click", () => goToFindMatch(state.findIndex - 1));
+
+    // Ferramentas
+    els.toolSelectBtn.addEventListener("click", () => setTool("select"));
+    els.toolHighlighterBtn.addEventListener("click", () => setTool("highlighter"));
+    els.highlightModeSelect.addEventListener("change", (e) => {
+      state.highlightMode = e.target.value;
+      applyToolModes();
+      showToast(
+        state.highlightMode === "text"
+          ? "Marca-texto: arraste sobre o texto"
+          : "Marca-texto: arraste uma área"
+      );
+    });
+    els.toolPenBtn.addEventListener("click", () => setTool("pen"));
+    els.toolNoteBtn.addEventListener("click", () => setTool("note"));
+    els.toolEraserBtn.addEventListener("click", () => setTool("eraser"));
+    els.undoBtn.addEventListener("click", undoLastOnCurrentPage);
+
+    document.addEventListener("keydown", (e) => {
+      const activeTag = document.activeElement?.tagName;
+      const isTyping = activeTag === "TEXTAREA" || activeTag === "INPUT";
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && state.pdfDoc) {
+        e.preventDefault();
+        openFindBar();
+        return;
+      }
+
+      if (e.key === "Escape") {
+        if (els.driveModal.classList.contains("open")) {
+          els.driveModal.classList.remove("open");
+          return;
+        }
+        if (els.findBar.classList.contains("open")) {
+          closeFindBar();
+          return;
+        }
+        if (els.dictPopover.classList.contains("open")) {
+          closeDictionary();
+          return;
+        }
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !isTyping) {
+        e.preventDefault();
+        undoLastOnCurrentPage();
+      } else if (e.altKey && e.key === "ArrowLeft" && state.pdfDoc) {
+        e.preventDefault();
+        scrollToPage(state.currentPage - 1);
+      } else if (e.altKey && e.key === "ArrowRight" && state.pdfDoc) {
+        e.preventDefault();
+        scrollToPage(state.currentPage + 1);
+      } else if (!isTyping && state.pdfDoc && (e.key === "+" || e.key === "=")) {
+        applyScale(state.scale + 0.15);
+      } else if (!isTyping && state.pdfDoc && e.key === "-") {
+        applyScale(state.scale - 0.15);
+      }
+    });
+
+    els.swatches.forEach((btn) => {
+      btn.addEventListener("click", () => setActiveColor(btn.dataset.color));
+    });
+
+    els.colorPicker.addEventListener("input", (e) => setActiveColor(e.target.value));
+
+    els.sizeSelect.addEventListener("change", (e) => {
+      state.size = parseInt(e.target.value, 10);
+    });
+
+    els.toggleThemeBtn.addEventListener("click", () => {
+      const root = document.documentElement;
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+      showToast(next === "light" ? "Tema claro ativado" : "Tema escuro ativado");
+    });
+
+    els.toggleSidebarBtn.addEventListener("click", () => {
+      els.sidebar.classList.toggle("hidden");
+      els.toggleSidebarBtn.classList.toggle("active");
+    });
+
+    els.searchHighlightsInput.addEventListener("input", (e) => {
+      state.searchQuery = e.target.value;
+      renderHighlightsSidebar();
+    });
+
+    els.copySummaryBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(buildSummaryText());
+        showToast("Resumo copiado");
+      } catch {
+        showToast("Não foi possível copiar.");
+      }
+    });
+
+    els.downloadSummaryBtn.addEventListener("click", () => {
+      const blob = new Blob([buildSummaryText()], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const baseName = (state.docName || "resumo").replace(/\.pdf$/i, "");
+      a.href = url;
+      a.download = `${baseName}-resumo-grifos.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("Resumo .txt baixado");
+    });
+
+    els.savePdfBtn.addEventListener("click", exportAnnotatedPdf);
+    els.viewerContainer.addEventListener("scroll", updateVisiblePages, { passive: true });
+
+    applySavedTheme();
+  </script>
+</body>
+</html>
